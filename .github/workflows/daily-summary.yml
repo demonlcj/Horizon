@@ -4,7 +4,7 @@ on:
   schedule:
     # GitHub scheduled workflows use UTC. The AI quota refreshes at about
     # 08:00 and 16:00 Asia/Shanghai, so try just after each refresh.
-    # The second slot only runs if no run has succeeded yet today (CST).
+    # The second slot only runs if today's (UTC-dated) summary isn't published yet.
     - cron: '5 0 * * *' # 00:05 UTC = 08:05 CST
     - cron: '5 8 * * *' # 08:05 UTC = 16:05 CST
   workflow_dispatch: # Allow manual trigger
@@ -26,12 +26,11 @@ jobs:
           if [ "${{ github.event_name }}" != "schedule" ]; then
             echo "skip=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          TODAY=$(TZ=Asia/Shanghai date +%F)
-          START=$(date -u -d "$(TZ=Asia/Shanghai date -d "$TODAY 00:00" -R)" +%Y-%m-%dT%H:%M:%SZ)
-          N=$(gh run list -R "$GITHUB_REPOSITORY" --workflow daily-summary.yml \
-                --status success --created ">=$START" --json databaseId --jq length || echo 0)
-          if [ "${N:-0}" -gt 0 ]; then
-            echo "Already succeeded today ($TODAY CST); skipping."
+          # Horizon names each summary by the runner's UTC date, so check
+          # whether that exact file is already published on gh-pages.
+          TODAY=$(date -u +%F)
+          if gh api "repos/$GITHUB_REPOSITORY/contents/_posts/${TODAY}-summary-zh.md?ref=gh-pages" >/dev/null 2>&1; then
+            echo "Summary for $TODAY already published; skipping."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
